@@ -13,7 +13,7 @@ can play maps they have never seen, including ones you draw in the editor.
   play a past version of the rival), bf16 + channels_last, time budget (`--minutes`).
 - `hideseek/render.py`: GIFs, curves, `eval_on_map`.
 - `hideseek/reel.py`: 1080×1920 MP4 reel; picks the most dramatic episodes.
-- `editor/index.html`: map editor (published as an artifact). Save its text output
+- `editor/index.html`: map editor, live at https://eeman1113.github.io/hide-seek-ppo/editor/. Save its text output
   as `maps/train/<name>.txt` to train on it or `maps/eval/<name>.txt` to test.
 - `hide_and_seek_colab.ipynb`: self-contained Colab notebook (built by `make_notebook.py`).
 - `colab/`: the scripts used to drive the overnight Colab run (`run.sh` is the pipeline).
