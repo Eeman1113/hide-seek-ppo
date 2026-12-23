@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena Map Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #f3f4ef; --panel: #ffffff; --ink: #1f2630; --muted: #5d6673; --line: #d9dcd2;
+  --floor: #eceee6; --grid: #d6d9cf; --wall: #2b3440; --view: #f4c65a; --seek: #d9483b; --hide: #2f6fde;
+  --ok: #2e8a57; --warn: #b7791f; --accent: #2f6fde;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14181d; --panel: #1c2128; --ink: #e7eaee; --muted: #9aa3ae; --line: #2e353e;
+    --floor: #232931; --grid: #2f3640; --wall: #c9d1db; --view: #9c7a24; --seek: #ef6a5d; --hide: #6b9bf2;
+    --ok: #57b883; --warn: #e0a54a; --accent: #6b9bf2; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14181d; --panel: #1c2128; --ink: #e7eaee; --muted: #9aa3ae; --line: #2e353e;
+  --floor: #232931; --grid: #2f3640; --wall: #c9d1db; --view: #9c7a24; --seek: #ef6a5d; --hide: #6b9bf2;
+  --ok: #57b883; --warn: #e0a54a; --accent: #6b9bf2; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 "IBM Plex Sans", system-ui, sans-serif; padding: 24px 16px 40px; }
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 20px; }
+header h1 { font-family: "Silkscreen", "IBM Plex Mono", monospace; font-weight: 400; font-size: 28px; margin: 0; letter-spacing: .02em; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 65ch; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+@media (max-width: 820px) { .main { grid-template-columns: 1fr; } }
+.board { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+canvas { width: 100%; max-width: 600px; aspect-ratio: 1; display: block; margin: 0 auto; touch-action: none; cursor: crosshair; border-radius: 4px; }
+.status { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; font-size: 13px; }
+.pill { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
+.pill.ok { color: var(--ok); border-color: var(--ok); }
+.pill.warn { color: var(--warn); border-color: var(--warn); }
+aside { display: grid; gap: 16px; }
+.group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+button, select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+textarea { width: 100%; min-height: 220px; font: 13px/1.25 "IBM Plex Mono", ui-monospace, monospace; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; white-space: pre; overflow-x: auto; }
+.hint { font-size: 13px; color: var(--muted); margin: 0; }
+.toast { font-size: 13px; color: var(--ok); min-height: 1.2em; margin: 0; }
+code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12.5px; }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Arena Map Editor</h1>
+    <p>Draw walls for the PPO hide-and-seek agents. Maps go up to 15×15; smaller maps are centred and surrounded by wall. Save the text as a <code>.txt</code> file in <code>maps/train/</code> to train on it, or in <code>maps/eval/</code> to test the agents on a map they have never seen.</p>
+  </header>
+
+  <div class="main">
+    <section class="board">
+      <canvas id="cv" width="600" height="600" aria-label="Map grid. Click or drag to draw."></canvas>
+      <div class="status" id="status"></div>
+    </section>
+
+    <aside>
+      <div class="group">
+        <span class="label">Tool</span>
+        <div class="row" id="tools">
+          <button id="t-wall" data-tool="wall" aria-pressed="true">Wall</button>
+          <button id="t-erase" data-tool="erase" aria-pressed="false">Erase</button>
+          <button id="t-peek" data-tool="peek" aria-pressed="false">Seeker view</button>
+        </div>
+        <p class="hint">Seeker view: click a floor cell to see everything a seeker there could see in any direction (7-cell range, walls block sight). Unlit cells are hiding spots.</p>
+        <div class="row">
+          <button id="sym" aria-pressed="false">Mirror drawing</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="label">Map</span>
+        <div class="row">
+          <label for="size" class="hint" style="align-self:center">Size</label>
+          <select id="size"></select>
+          <button id="clear">Clear</button>
+          <button id="border">Add border</button>
+        </div>
+        <div class="row">
+          <label for="preset" class="hint" style="align-self:center">Start from</label>
+          <select id="preset">
+            <option value="house">house (train)</option>
+            <option value="pillars">pillars (train)</option>
+            <option value="corridors">corridors (train)</option>
+            <option value="bunker">bunker (eval)</option>
+            <option value="spiral">spiral (eval)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="group">
+        <span class="label">Map text</span>
+        <textarea id="txt" spellcheck="false" aria-label="Map as text, # is wall and . is floor"></textarea>
+        <div class="row">
+          <label for="mapname" class="hint" style="align-self:center">Name</label>
+          <input id="mapname" value="my_map" spellcheck="false" style="font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;flex:1;min-width:0">
+        </div>
+        <div class="row">
+          <button id="download" class="primary">Download .txt</button>
+          <button id="copy">Copy map text</button>
+          <button id="load">Load text into grid</button>
+        </div>
+        <p class="toast" id="toast" role="status"></p>
+        <p class="hint"><code>#</code> is wall, <code>.</code> is floor. Paste a map here and press Load to edit it.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+const PRESETS = {
+  house: `...............
+.#####.#######.
+.#...#.......#.
+.#...#...#...#.
+.#.......#...#.
+.#####...#####.
+.....#.........
+.###.#.#######.
+.#...#.#.....#.
+.#.....#..#..#.
+.#.###.#..#..#.
+.#...#....#....
+.#####.####.##.
+...............
+...............`,
+  pillars: `...............
+.##...##...##..
+.##...##...##..
+...............
+.....#...#.....
+...##.....##...
+...............
+.##...###...##.
+.##.........##.
+...............
+...##.....##...
+.....#...#.....
+...............
+.##...##...##..
+.##...##...##..`,
+  corridors: `...............
+.#############.
+.#...........#.
+.#.#########.#.
+.#.#.......#.#.
+.#.#.#####.#.#.
+.....#...#.....
+.#.#.#.#.#.#.#.
+.#.#...#...#.#.
+.#.#########.#.
+.#...........#.
+.######.######.
+...............
+.##.##...##.##.
+...............`,
+  bunker: `...............
+...............
+..####...####..
+..#.........#..
+..#..#####..#..
+.....#...#.....
+..#..#...#..#..
+..#..##.##..#..
+..#.........#..
+..####...####..
+...............
+.#...#...#...#.
+.#...#...#...#.
+...............
+...............`,
+  spiral: `...............
+.#############.
+.............#.
+.###########.#.
+.#.........#.#.
+.#.#######.#.#.
+.#.#.....#.#.#.
+.#.#.###.#.#.#.
+.#.#...#.#.#.#.
+.#.#####.#.#.#.
+.#.......#.#.#.
+.#########.#.#.
+...........#...
+.###########.#.
+...............`,
+};
+const MAX = 15, RADIUS = 7;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const txt = document.getElementById("txt"), statusEl = document.getElementById("status");
+let n = 15, grid = [], tool = "wall", mirror = false, peek = null, painting = null;
+
+const sizeSel = document.getElementById("size");
+for (let s = 7; s <= MAX; s++) sizeSel.add(new Option(`${s} × ${s}`, s));
+
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function blank(s) { return Array.from({ length: s }, () => Array(s).fill(false)); }
+
+function fromText(t) {
+  const rows = t.split("\n").map(r => r.replace(/\r$/, "")).filter(r => r.trim().length);
+  if (!rows.length) throw new Error("The text is empty. Use # for walls and . for floor.");
+  const h = rows.length, w = Math.max(...rows.map(r => r.length));
+  if (h > MAX || w > MAX) throw new Error(`That map is ${h}×${w}. The largest size is ${MAX}×${MAX}.`);
+  const s = Math.max(h, w, 7), g = blank(s);
+  rows.forEach((r, i) => { for (let j = 0; j < w; j++) g[i][j] = r[j] === "#"; });
+  return { s, g };
+}
+function toText() { return grid.map(r => r.map(c => (c ? "#" : ".")).join("")).join("\n"); }
+
+function reachInfo() {
+  const free = []; grid.forEach((r, i) => r.forEach((c, j) => { if (!c) free.push([i, j]); }));
+  if (!free.length) return { free: 0, regions: 0, largest: 0 };
+  const seen = blank(n); let regions = 0, largest = 0;
+  for (const [si, sj] of free) {
+    if (seen[si][sj]) continue;
+    regions++; let size = 0; const q = [[si, sj]]; seen[si][sj] = true;
+    while (q.length) {
+      const [i, j] = q.pop(); size++;
+      for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const a = i + di, b = j + dj;
+        if (a >= 0 && b >= 0 && a < n && b < n && !grid[a][b] && !seen[a][b]) { seen[a][b] = true; q.push([a, b]); }
+      }
+    }
+    largest = Math.max(largest, size);
+  }
+  return { free: free.length, regions, largest };
+}
+
+// Same line-of-sight sampling the Python env uses.
+function visible(from, to) {
+  const [r0, c0] = from, [r1, c1] = to, k = 2 * MAX + 1;
+  if (Math.hypot(r1 - r0, c1 - c0) > RADIUS) return false;
+  for (let i = 0; i < k; i++) {
+    const t = i / (k - 1);
+    const r = Math.round(r0 + t * (r1 - r0) + 1e-4), c = Math.round(c0 + t * (c1 - c0) + 1e-4);
+    if (grid[r][c]) return false;
+  }
+  return true;
+}
+
+function draw() {
+  const W = cv.width, cell = W / n;
+  ctx.fillStyle = css("--floor"); ctx.fillRect(0, 0, W, W);
+  const lit = peek && !grid[peek[0]][peek[1]];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    if (grid[i][j]) { ctx.fillStyle = css("--wall"); ctx.fillRect(j * cell, i * cell, cell, cell); }
+    else if (lit && visible(peek, [i, j])) { ctx.fillStyle = css("--view"); ctx.fillRect(j * cell, i * cell, cell, cell); }
+  }
+  ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1;
+  for (let i = 1; i < n; i++) {
+    ctx.beginPath(); ctx.moveTo(i * cell + .5, 0); ctx.lineTo(i * cell + .5, W); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * cell + .5); ctx.lineTo(W, i * cell + .5); ctx.stroke();
+  }
+  if (lit) {
+    ctx.fillStyle = css("--seek"); ctx.beginPath();
+    ctx.arc((peek[1] + .5) * cell, (peek[0] + .5) * cell, cell * .32, 0, Math.PI * 2); ctx.fill();
+  }
+  const info = reachInfo(), density = 1 - info.free / (n * n);
+  const pills = [`<span class="pill">${n} × ${n}</span>`, `<span class="pill">walls ${(density * 100).toFixed(0)}%</span>`];
+  if (info.regions <= 1) pills.push(`<span class="pill ok">fully connected</span>`);
+  else pills.push(`<span class="pill warn">${info.regions - 1} sealed pocket${info.regions > 2 ? "s" : ""}, filled as wall in training</span>`);
+  if (lit) {
+    let hidden = 0; grid.forEach((r, i) => r.forEach((c, j) => { if (!c && !visible(peek, [i, j])) hidden++; }));
+    pills.push(`<span class="pill">${hidden} cells hidden from here</span>`);
+  }
+  statusEl.innerHTML = pills.join("");
+}
+
+function sync() { txt.value = toText(); draw(); }
+function setGrid(s, g) { n = s; grid = g; sizeSel.value = s; peek = null; sync(); }
+
+function cellAt(e) {
+  const r = cv.getBoundingClientRect(), cell = r.width / n;
+  const j = Math.floor((e.clientX - r.left) / cell), i = Math.floor((e.clientY - r.top) / cell);
+  return i >= 0 && j >= 0 && i < n && j < n ? [i, j] : null;
+}
+function paint(i, j, v) {
+  grid[i][j] = v;
+  if (mirror) grid[i][n - 1 - j] = v;
+}
+cv.addEventListener("pointerdown", e => {
+  const c = cellAt(e); if (!c) return;
+  if (tool === "peek") { peek = c; draw(); return; }
+  painting = tool === "wall"; peek = null; paint(...c, painting); cv.setPointerCapture(e.pointerId); sync();
+});
+cv.addEventListener("pointermove", e => {
+  if (painting === null) return;
+  const c = cellAt(e); if (c && grid[c[0]][c[1]] !== painting) { paint(...c, painting); sync(); }
+});
+["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, () => { painting = null; }));
+
+document.getElementById("tools").addEventListener("click", e => {
+  const b = e.target.closest("button[data-tool]"); if (!b) return;
+  tool = b.dataset.tool;
+  document.querySelectorAll("#tools button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  if (tool !== "peek") { peek = null; draw(); }
+});
+document.getElementById("sym").addEventListener("click", e => {
+  mirror = !mirror; e.currentTarget.setAttribute("aria-pressed", mirror);
+});
+sizeSel.addEventListener("change", () => {
+  const s = +sizeSel.value, g = blank(s);
+  for (let i = 0; i < Math.min(s, n); i++) for (let j = 0; j < Math.min(s, n); j++) g[i][j] = grid[i][j];
+  setGrid(s, g);
+});
+document.getElementById("clear").addEventListener("click", () => setGrid(n, blank(n)));
+document.getElementById("border").addEventListener("click", () => {
+  for (let i = 0; i < n; i++) { grid[0][i] = grid[n - 1][i] = grid[i][0] = grid[i][n - 1] = true; }
+  sync();
+});
+document.getElementById("preset").addEventListener("change", e => { const m = fromText(PRESETS[e.target.value]); setGrid(m.s, m.g); });
+
+const toast = document.getElementById("toast");
+function say(msg, bad) { toast.textContent = msg; toast.style.color = bad ? css("--seek") : css("--ok"); }
+document.getElementById("load").addEventListener("click", () => {
+  try { const m = fromText(txt.value); setGrid(m.s, m.g); say("Loaded into the grid."); }
+  catch (err) { say(err.message, true); }
+});
+document.getElementById("download").addEventListener("click", () => {
+  const name = (document.getElementById("mapname").value.trim() || "my_map").replace(/[^\w-]+/g, "_");
+  const url = URL.createObjectURL(new Blob([toText() + "\n"], { type: "text/plain" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `${name}.txt` });
+  document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  say(`Saved ${name}.txt. Put it in maps/train/ or maps/eval/.`);
+});
+document.getElementById("copy").addEventListener("click", () => {
+  const text = toText();
+  navigator.clipboard.writeText(text).then(() => say("Copied. Save it as maps/train/<name>.txt."))
+    .catch(() => { txt.focus(); txt.select(); say("Your browser blocked copying. The text is selected, so press Ctrl+C or Cmd+C."); });
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+const start = fromText(PRESETS.house); setGrid(start.s, start.g);
+</script>
+</body>
+</html>
