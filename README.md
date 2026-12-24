@@ -1,5 +1,7 @@
 # Hide & Seek Arena (PPO self-play)
 
+**Results, reels and the trained model:** https://eeman1113.github.io/hide-seek-ppo/results/
+
 Two neural nets, a hider and a seeker, learn hide-and-seek by playing each
 other millions of times on 15×15 grid arenas. They train on a mix of
 procedural maps and hand-made ones, with random rotations and flips, so they

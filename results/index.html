@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hide &amp; Seek Arena Results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #0b0d13; --panel: #141922; --ink: #eef1f5; --muted: #8b95a5; --line: #232a36;
+  --seek: #ff4848; --hide: #3c96ff; --view: #ffd678;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 "IBM Plex Sans", system-ui, sans-serif; padding: 40px 16px 64px; }
+.wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 48px; }
+h1 { font-family: "Silkscreen", "IBM Plex Mono", monospace; font-weight: 400; font-size: clamp(30px, 6vw, 52px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 0 16px; font-weight: 600; }
+p { margin: 0; max-width: 65ch; }
+.lede { color: var(--muted); font-size: 18px; margin-top: 12px; }
+.blue { color: var(--hide); } .red { color: var(--seek); }
+.hero { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 40px; align-items: center; }
+@media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+video { width: 100%; max-width: 340px; aspect-ratio: 9 / 16; border-radius: 14px; background: #000; display: block; border: 1px solid var(--line); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 28px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.stat b { display: block; font: 500 26px/1.2 "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 13px; color: var(--muted); }
+.reels { display: flex; flex-wrap: wrap; gap: 24px; }
+.reels figure { margin: 0; display: grid; gap: 8px; }
+figcaption { font-size: 14px; color: var(--muted); }
+.curve { width: 100%; border-radius: 10px; background: #fff; }
+.gifs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.gifs img { width: 100%; border-radius: 8px; image-rendering: pixelated; }
+.steps { display: grid; gap: 14px; counter-reset: s; padding: 0; margin: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; }
+.steps li::before { counter-increment: s; content: counter(s); font: 500 14px/28px "IBM Plex Mono", monospace; text-align: center; width: 28px; height: 28px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); color: var(--muted); }
+a { color: var(--hide); }
+code { font-family: "IBM Plex Mono", monospace; font-size: 14px; background: var(--panel); padding: 1px 6px; border-radius: 4px; }
+.links { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-block; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; font-weight: 500; }
+.btn:hover, .btn:focus-visible { border-color: var(--muted); }
+.btn.primary { background: var(--hide); border-color: var(--hide); color: #fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero">
+    <video src="reel_a.mp4" controls muted loop playsinline autoplay poster=""></video>
+    <div>
+      <h1>Two AIs learned hide &amp; seek</h1>
+      <p class="lede">A <span class="blue">hider</span> and a <span class="red">seeker</span>, two separate neural nets, trained against each other with PPO self-play for 5.4 million games on 15×15 arenas. Nothing about hiding or searching was scripted.</p>
+      <div class="stats">
+        <div class="stat"><b>5.4M</b><span>games played</span></div>
+        <div class="stat"><b>11% → 46%</b><span>seeker learns to find the hider</span></div>
+        <div class="stat"><b>46% → 28%</b><span>hider learns to stay hidden</span></div>
+        <div class="stat"><b>5.6 h</b><span>on one Colab L4 GPU</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The reels</h2>
+    <div class="reels">
+      <figure><video src="reel_a.mp4" controls muted loop playsinline preload="metadata"></video><figcaption>Reel A · 1080×1920 · 53 s</figcaption></figure>
+      <figure><video src="reel_b.mp4" controls muted loop playsinline preload="metadata"></video><figcaption>Reel B · different games and map</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>The arms race</h2>
+    <p style="margin-bottom:16px">Left: how often the seeker spots the hider during play. Random play spots it 11% of the time. The seeker figures out searching by about 780K games and peaks at 46%. From about 3M games the hider learns to break line of sight and use cover, pushing it down to 28%. Right: both policies get more decisive as they learn.</p>
+    <img class="curve" src="curves.png" alt="Training curves: seen fraction rises from 0.11 to 0.46 by iteration 760, falls to 0.28 by iteration 5300; policy entropy falls for both agents">
+  </section>
+
+  <section>
+    <h2>Maps they never trained on</h2>
+    <div class="gifs">
+      <figure style="margin:0"><img src="gifs/map_spiral.gif" alt="Trained agents on the held-out spiral map"><figcaption>spiral (held out)</figcaption></figure>
+      <figure style="margin:0"><img src="gifs/map_bunker.gif" alt="Trained agents on the held-out bunker map"><figcaption>bunker (held out)</figcaption></figure>
+      <figure style="margin:0"><img src="gifs/iter00000_seed0.gif" alt="Untrained agents wandering randomly"><figcaption>game 1, untrained</figcaption></figure>
+      <figure style="margin:0"><img src="gifs/iter05299_seed0.gif" alt="Fully trained agents on a random map"><figcaption>fully trained, random map</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Rules of the game</h2>
+    <ol class="steps">
+      <li><p>Each game is 100 steps on a 15×15 grid, drawn from rooms, pillar halls, wall segments, open fields or hand-made maps, rotated and flipped at random.</p></li>
+      <li><p>The seeker is blindfolded for the first 25 steps so the hider can find cover.</p></li>
+      <li><p>The seeker then sees a 120° cone up to 7 cells, blocked by walls. The hider sees all around.</p></li>
+      <li><p>Every step the seeker can see the hider, the seeker scores +1 and the hider −1, and the reverse otherwise.</p></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Try it</h2>
+    <div class="links">
+      <a class="btn primary" href="../editor/">Draw your own map</a>
+      <a class="btn" href="iter_05299.pt" download>Download the trained model (17 MB)</a>
+      <a class="btn" href="https://github.com/Eeman1113/hide-seek-ppo">Code on GitHub</a>
+    </div>
+    <p style="margin-top:16px">Run the trained agents on a map from the editor: <code>python -m hideseek.render --ckpt iter_05299.pt --map my_map.txt --out my_map.gif</code></p>
+  </section>
+</div>
+</body>
+</html>
