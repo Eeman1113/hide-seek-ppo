@@ -23,9 +23,9 @@ p { margin: 0; max-width: 65ch; }
 .hero { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 40px; align-items: center; }
 @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
 video { width: 100%; max-width: 340px; aspect-ratio: 9 / 16; border-radius: 14px; background: #000; display: block; border: 1px solid var(--line); }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 28px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 28px; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
-.stat b { display: block; font: 500 26px/1.2 "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+.stat b { display: block; white-space: nowrap; font: 500 22px/1.2 "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
 .stat span { font-size: 13px; color: var(--muted); }
 .reels { display: flex; flex-wrap: wrap; gap: 24px; }
 .reels figure { margin: 0; display: grid; gap: 8px; }
