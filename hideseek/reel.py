@@ -147,7 +147,7 @@ def draw_frame(base, ep, t, a, title, subtitle, hidden_so_far):
                   fill=(60, 60, 60) if prep else (255, 255, 255))
 
     # header
-    d.text((W / 2, 150), title, font=F_TITLE, fill=TEXT, anchor="mm")
+    d.text((W / 2, 150), title, font=fit_font(d, title, 76, W - 100), fill=TEXT, anchor="mm")
     d.text((W / 2, 240), subtitle, font=F_SUB, fill=DIM, anchor="mm")
     if prep:
         chip, col = f"SEEKER BLINDFOLDED  {ep['prep'] - t}", (120, 130, 150)
@@ -188,12 +188,25 @@ def episode_frames(ep, title, subtitle, fps_step=3, start=0, end=None):
         yield draw_frame(base, ep, end - 1, 1.0, title, subtitle, hidden)
 
 
+_fit_cache = {}
+
+
+def fit_font(d, text, size, max_w):
+    """Largest bold font <= size that keeps text within max_w pixels."""
+    key = (text, size, max_w)
+    if key not in _fit_cache:
+        while size > 20 and d.textlength(text, font=font(size)) > max_w:
+            size -= 2
+        _fit_cache[key] = font(size)
+    return _fit_cache[key]
+
+
 def card(lines, frames=45):
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
     y = H / 2 - (len(lines) - 1) * 70
     for text, f, col in lines:
-        d.text((W / 2, y), text, font=f, fill=col, anchor="mm")
+        d.text((W / 2, y), text, font=fit_font(d, text, f.size, W - 100), fill=col, anchor="mm")
         y += 140
     for _ in range(frames):
         yield img
