@@ -11,7 +11,7 @@ mkdir -p "$D/runs"
 [ -L runs ] || ln -s "$D/runs" runs
 python -u -m hideseek.train --iters 5300 --n-envs 1024 --minibatch 8192 --save-every 50 \
   --out runs/v1 --resume 2>&1 | tee -a "$D/train.log"
-python -u colab/post.py 2>&1 | tee -a "$D/post.log"
+PYTHONPATH=. python -u colab/post.py 2>&1 | tee -a "$D/post.log"
 python -u -m hideseek.reel --run runs/v1 --out runs/v1/reel_a.mp4 --seed 0
 python -u -m hideseek.reel --run runs/v1 --out runs/v1/reel_b.mp4 --seed 1
 ls -lh runs/v1/*.mp4

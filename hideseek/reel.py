@@ -21,7 +21,7 @@ W, H = 1080, 1920
 BOARD = 960
 BX, BY = (W - BOARD) // 2, 500
 BG, FLOOR, GRID, WALL = (11, 13, 19), (24, 29, 38), (34, 40, 52), (214, 221, 231)
-VIEW, SEEK, HIDE = (255, 186, 64), (255, 72, 72), (60, 150, 255)
+VIEW, SEEK, HIDE = (255, 214, 120), (255, 72, 72), (60, 150, 255)
 TEXT, DIM = (242, 244, 248), (130, 140, 156)
 
 
@@ -110,7 +110,7 @@ def draw_frame(base, ep, t, a, title, subtitle, hidden_so_far):
     for i in np.flatnonzero(view):
         r, c = divmod(int(i), S)
         x0, y0 = BX + c * cell, BY + r * cell
-        d.rectangle([x0 + 1, y0 + 1, x0 + cell - 1, y0 + cell - 1], fill=VIEW + (95,))
+        d.rectangle([x0 + 1, y0 + 1, x0 + cell - 1, y0 + cell - 1], fill=VIEW + (150,))
 
     e = ease(a)
     hx0, hy0 = centre(ep["hider"][t], S); hx1, hy1 = centre(ep["hider"][t1], S)
@@ -211,11 +211,26 @@ def write_mp4(frames, path, fps=30):
     return path, n
 
 
-def best_episode(ckpt, device, n=128, seed=0, map_path=None):
+def pick_episode(rec, mode):
+    """typical: a median random-looking game. seeker: the seeker dominates but has to hunt.
+    hider: the hider gets found and escapes (breaks line of sight) as often as possible."""
+    seen = rec["seen"][rec["prep"]:].float()
+    frac = seen.mean(0)
+    escapes = ((seen[:-1] == 1) & (seen[1:] == 0)).sum(0).float()
+    spots = ((seen[:-1] == 0) & (seen[1:] == 1)).sum(0).float()
+    if mode == "typical":
+        score = -(frac - frac.median()).abs()
+    elif mode == "seeker":
+        score = frac + 0.05 * spots.clamp(max=3) - 10 * (seen[:10].mean(0) > 0.5).float()
+    else:
+        score = escapes.clamp(max=4) * 2 + (1 - frac) * 4 - 10 * (escapes == 0).float()
+    return int(score.argmax())
+
+
+def best_episode(ckpt, device, n=128, seed=0, map_path=None, mode="hider"):
     h, s, args, it = load_agents(ckpt, device)
     rec = rollout_batch(h, s, args, n=n, seed=seed, map_path=map_path, device=device)
-    i = int(drama(rec).argmax())
-    return episode(rec, i), args, it
+    return episode(rec, pick_episode(rec, mode)), args, it
 
 
 def games(it, args):
@@ -223,27 +238,92 @@ def games(it, args):
     return f"{g / 1e6:.1f}M games" if g >= 1e6 else f"{g / 1e3:.0f}K games"
 
 
+def smoothed_curve(run, window=60):
+    import csv
+    with open(os.path.join(run, "metrics.csv")) as f:
+        rows = list(csv.DictReader(f))
+    it = np.array([int(r["iter"]) for r in rows])
+    y = np.array([float(r["seen_frac"]) for r in rows])
+    k = np.ones(window) / window
+    ys = np.convolve(np.pad(y, (window // 2, window - window // 2 - 1), mode="edge"), k, mode="valid")
+    return it, ys
+
+
+def turning_points(it, ys):
+    """Iteration where the seeker peaks, and where the hider has won back half the gap."""
+    half = len(ys) // 2
+    peak = int(np.argmax(ys[:half]))
+    target = (ys[peak] + ys[-1]) / 2
+    back = peak + int(np.argmax(ys[peak:] <= target))
+    return int(it[peak]), int(it[back])
+
+
+def chart_card(it, ys, marks, frames=90, hold=45):
+    """Animated arms-race curve: how often the seeker finds the hider, over training."""
+    x0, x1, y0, y1 = 120, W - 90, 1300, 620
+    ymax = 0.6
+
+    def px(i, v):
+        return x0 + (x1 - x0) * i / it[-1], y0 - (y0 - y1) * v / ymax
+
+    for f in range(frames + hold):
+        n = max(2, int(len(it) * min(1, (f + 1) / frames)))
+        img = Image.new("RGB", (W, H), BG)
+        d = ImageDraw.Draw(img)
+        d.text((W / 2, 300), "THE ARMS RACE", font=F_TITLE, fill=TEXT, anchor="mm")
+        d.text((W / 2, 390), "how often the seeker finds the hider", font=F_SUB, fill=DIM, anchor="mm")
+        for v in (0, 0.2, 0.4, 0.6):
+            _, yy = px(0, v)
+            d.line([x0, yy, x1, yy], fill=GRID, width=2)
+            d.text((x0 - 20, yy), f"{int(v * 100)}%", font=F_SMALL, fill=DIM, anchor="rm")
+        d.text((x0, y0 + 50), "game 1", font=F_SMALL, fill=DIM, anchor="lm")
+        d.text((x1, y0 + 50), f"{(it[-1] + 1) * 1024 / 1e6:.1f}M games", font=F_SMALL, fill=DIM, anchor="rm")
+        pts = [px(it[i], ys[i]) for i in range(0, n, 4)] + [px(it[n - 1], ys[n - 1])]
+        d.line(pts, fill=SEEK, width=8, joint="curve")
+        ex, ey = pts[-1]
+        d.ellipse([ex - 14, ey - 14, ex + 14, ey + 14], fill=SEEK)
+        for m_it, text, col, dy in marks:
+            if it[n - 1] >= m_it:
+                i = int(np.searchsorted(it, m_it))
+                mx, my = px(it[i], ys[i])
+                d.line([mx, my - 20, mx, my - 20 + dy], fill=col, width=3)
+                half = d.textlength(text, font=F_SMALL) / 2
+                tx = min(max(mx, x0 + half), x1 - half)  # keep labels clear of the axis text
+                d.text((tx, my - 20 + dy - (25 if dy < 0 else -25)), text, font=F_SMALL, fill=col, anchor="mm")
+        yield img
+
+
 def make_reel(run, out, device="cpu", eval_maps="maps/eval/*.txt", seed=0):
     ckpts = sorted(glob.glob(os.path.join(run, "ckpt", "iter_*.pt")))
-    picks = [ckpts[0], ckpts[len(ckpts) // 12], ckpts[len(ckpts) // 2], ckpts[-1]]
-    labels = ["untrained", "early training", "halfway", "fully trained"]
-    clips_dir = os.path.join(run, "clips")
-    os.makedirs(clips_dir, exist_ok=True)
+
+    def nearest(target):
+        return min(ckpts, key=lambda p: abs(int(os.path.basename(p)[5:10]) - target))
+
+    it, ys = smoothed_curve(run)
+    peak_it, back_it = turning_points(it, ys)
+    segments = [
+        (ckpts[0], "GAME 1", "no idea what they're doing", "typical", 2),
+        (nearest(peak_it), "THE SEEKER GETS GOOD", None, "seeker", 2),
+        (nearest(back_it), "THE HIDER FIGHTS BACK", None, "hider", 2),
+        (ckpts[-1], "FULLY TRAINED", None, "hider", 3),
+    ]
 
     def frames():
         yield from card([("I trained 2 AIs", F_HUGE, TEXT), ("to play hide & seek", F_TITLE, TEXT),
                          ("blue hides · red seeks", F_SUB, DIM)], 60)
-        for ck, label in zip(picks, labels):
-            ep, args, it = best_episode(ck, device, seed=seed)
-            sub = f"after {games(it, args)}" if it > 0 else "game 1"
-            fast = 2 if label != "fully trained" else 3
-            yield from episode_frames(ep, label.upper(), sub, fps_step=fast)
+        for k, (ck, title, sub, mode, fps_step) in enumerate(segments):
+            ep, args, i = best_episode(ck, device, seed=seed, mode=mode)
+            yield from episode_frames(ep, title, sub or f"after {games(i, args)}", fps_step=fps_step)
+            if k == 2:
+                yield from chart_card(it, ys, [
+                    (peak_it, "seeker figures it out", SEEK, -120),
+                    (back_it, "hider learns to hide", HIDE, 140)])
         maps = sorted(glob.glob(eval_maps))
         if maps:
-            ep, args, it = best_episode(ckpts[-1], device, seed=seed, map_path=maps[seed % len(maps)])
+            mp = maps[seed % len(maps)]
+            ep, args, i = best_episode(ckpts[-1], device, seed=seed, map_path=mp, mode="hider")
             yield from card([("New map.", F_HUGE, TEXT), ("Never seen it before.", F_TITLE, DIM)], 40)
-            yield from episode_frames(ep, "NEVER-SEEN MAP", os.path.basename(maps[seed % len(maps)])[:-4],
-                                     fps_step=3)
+            yield from episode_frames(ep, "NEVER-SEEN MAP", os.path.basename(mp)[:-4], fps_step=3)
         yield from card([("Every move was learned.", F_TITLE, TEXT), ("Nothing was scripted.", F_TITLE, DIM)], 60)
 
     return write_mp4(frames(), out)
